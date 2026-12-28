@@ -44,7 +44,7 @@ export const GROUPS: Record<ColorGroup, { name: string; role: string; rule: stri
   accent: { name: 'تمييز', role: 'ما يجب أن يُرى أولاً: الإجراء، التركيز، الحالة النشطة', rule: 'حد أقصى 5% من أي تصميم، ونقطة واحدة في الشاشة.', cap: 5, max: 1 },
 }
 export const IMPORTANCE = ['', 'ممنوع الآن', 'أرشيفي', 'موسمي', 'مساند', 'أساسي']
-export const STATES: Record<ScheduleState, string> = { draft: 'مسودة', scheduled: 'مجدول', publishing: 'قيد النشر', published: 'منشور', failed: 'فشل', cancelled: 'ملغى' }
+export const STATES: Record<ScheduleState, string> = { draft: 'مسودة', scheduled: 'مجدول', publishing: 'قيد النشر', published: 'نُشر', failed: 'فشل', cancelled: 'ملغى' }
 export const PLACES = ['أغلفة', 'منشور', 'ستوري', 'تغليف', 'توقيع بريد', 'أيقونة التطبيق', 'فافيكون', 'طباعة', 'موقع']
 export const BANS = ['تحت 16px', 'فوق صورة مزدحمة', 'بجانب نسخة لوجو أخرى', 'كنص أساسي', 'خلفية مساحة كبيرة', 'على خلفية داكنة', 'على خلفية فاتحة', 'الاستوديو']
 export const PRIMITIVES: { id: Primitive; name: string; category: Category }[] = [

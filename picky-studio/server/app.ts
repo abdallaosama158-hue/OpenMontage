@@ -12,7 +12,9 @@ import { badFonts, paletteHexes, strayColors } from '../shared/checks'
 import { styleBlockReason } from '../shared/styles'
 import type { CanvasDoc, Goal, Platform } from '../shared/types'
 import type { Db, Q } from './db'
-import { Engine, current } from './engine'
+import { Readable } from 'node:stream'
+import { makeBackup, restoreBackup } from './backup'
+import { DUE, Engine, current } from './engine'
 import { Files, MIME, type Kind } from './files'
 import { elements, fontOut, identity, loadKit, styles } from './kit'
 import { learnReject, rules } from './learning'
@@ -21,7 +23,7 @@ import { type Fetch, metrics, verify } from './platforms'
 import { builtinFont, seedPicky, seedStyles } from './seed'
 import { BrandZ, ColorZ, DraftZ, ElementZ, FontZ, LogoZ, PlatformZ, PostPatch, Ratio, StyleZ } from './schema'
 
-export interface AppOptions { db: Db; dataDir: string; root: string; fetcher?: Fetch; publicUrl?: string; secureCookie?: boolean }
+export interface AppOptions { db: Db; dataDir: string; root: string; fetcher?: Fetch; publicUrl?: string; secureCookie?: boolean; local?: boolean }
 interface Me { id: string; name: string; session: string }
 declare module 'fastify' { interface FastifyRequest { me: Me; brand: any } }
 const uuid = z.uuid()
@@ -30,11 +32,12 @@ const parse = <T>(s: z.ZodType<T>, v: unknown): T => { const r = s.safeParse(v);
 export async function buildApp(o: AppOptions): Promise<{ app: FastifyInstance; engine: Engine; files: Files }> {
   const { db } = o, q = db.q, key = loadSecret(o.dataDir), web = join(o.root, 'dist/web')
   const fontDir = [join(o.root, 'web/public/fonts'), join(web, 'fonts')].find(existsSync)!
-  const files = new Files(o.dataDir, fontDir), engine = new Engine(db, files, key, o.fetcher, o.publicUrl)
+  const files = new Files(o.dataDir, fontDir), engine = new Engine(db, files, key, o.fetcher, o.publicUrl, o.local)
   await seedStyles(q); await engine.recover()
   const app = Fastify({ bodyLimit: 3 * 1024 * 1024, logger: false, trustProxy: process.env.TRUST_PROXY === '1' })
   await app.register(cookie)
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_r, b, done) => done(null, b))
+  app.addContentTypeParser('application/zip', (_r, stream, done) => done(null, stream))
   app.setErrorHandler((e: any, req, res) => {
     if (e instanceof Err) return res.code(e.code).send({ error: e.message, ...e.extra })
     if (e.statusCode === 413) return res.code(413).send({ error: 'الملف أكبر من الحد المسموح.' })
@@ -100,8 +103,14 @@ export async function buildApp(o: AppOptions): Promise<{ app: FastifyInstance; e
     await q('update sessions set revoked_at=now() where id=$1 and user_id=$2', [id, u.id]); return { ok: true }
   })
 
+  /* ---------- Backup ---------- */
+  app.get('/api/backup', async (_req, res) => res.header('Content-Type', 'application/zip').header('Content-Disposition', `attachment; filename="picky-backup-${new Date().toISOString().slice(0, 10)}.zip"`).send(Readable.from(makeBackup(q, files))))
+  app.post('/api/restore', { bodyLimit: 4 * 1024 ** 3 }, async req => { if (!req.body || typeof (req.body as any)[Symbol.asyncIterator] !== 'function') throw bad('ارفع ملف النسخة الاحتياطية.'); return restoreBackup(db, files, req.body as AsyncIterable<Uint8Array>) })
+
   /* ---------- Brands ---------- */
-  app.get('/api/brands', async () => q(`select b.id,b.name,b.slug,b.industry,b.archived_at, (select max(version) from identity_versions v where v.brand_id=b.id and approved_at is not null) identity,
+  /** The logo that reads best in a small square: made for light, and closest to square. */
+  const MARK = `(select jsonb_build_object('url',e.file_url,'dark',l.allowed_backgrounds='dark') from library_elements e join logo_assets l on l.element_id=e.id where e.brand_id=b.id and e.state='approved' and e.file_url is not null order by (l.allowed_backgrounds='dark'), abs(ln(greatest(l.aspect,0.01))), e.created_at limit 1) logo`
+  app.get('/api/brands', async () => q(`select b.id,b.name,b.slug,b.industry,b.archived_at,${MARK}, (select max(version) from identity_versions v where v.brand_id=b.id and approved_at is not null) identity,
     (select count(*)::int from library_elements e where e.brand_id=b.id) elements, (select count(*)::int from library_elements e where e.brand_id=b.id and (function='' or why='')) undocumented,
     (select count(*)::int from palette_colors c where c.brand_id=b.id and c.state='approved' and c.identity_version_id=(select id from identity_versions v where v.brand_id=b.id and approved_at is not null order by version desc limit 1)) colors,
     (select max(updated_at) from posts p where p.brand_id=b.id) last_post from brands b order by b.archived_at nulls first, b.created_at desc`))
@@ -117,7 +126,7 @@ export async function buildApp(o: AppOptions): Promise<{ app: FastifyInstance; e
     const P = (req: FastifyRequest, k = 'id') => parse(uuid, (req.params as any)[k])
     const log = (req: FastifyRequest, action: string, type: string, id: string | null, before?: unknown, after?: unknown, qq: Q = q) => audit(qq, req.brand.id, req.me.name, action, type, id, before, after)
 
-    s.get('', async req => req.brand)
+    s.get('', async req => ({ ...req.brand, ...(await q(`select ${MARK} from brands b where b.id=$1`, [req.brand.id]))[0] }))
     s.patch('', async req => { const b = parse(BrandZ, { ...req.brand, ...(req.body as object) }); if (!validTz(b.timezone)) throw bad('المنطقة الزمنية غير معروفة.'); await q('update brands set name=$2,industry=$3,audience=$4,markets=$5,tone=$6,timezone=$7 where id=$1', [req.brand.id, b.name, b.industry, b.audience, b.markets, b.tone, b.timezone]); await log(req, 'عدّل بيانات البيزنس', 'brand', req.brand.id, parse(BrandZ, req.brand), b); return { ok: true } })
     s.post('/archive', async req => { const { name } = parse(z.object({ name: z.string() }), req.body); if (name.trim() !== req.brand.name) throw bad('اكتب اسم البراند كما هو للتأكيد.'); await q('update brands set archived_at=now() where id=$1', [req.brand.id]); await log(req, 'أرشف البراند', 'brand', req.brand.id); return { ok: true } })
     s.post('/restore', async req => { await q('update brands set archived_at=null where id=$1', [req.brand.id]); await log(req, 'استعاد البراند', 'brand', req.brand.id); return { ok: true } })
@@ -342,8 +351,8 @@ export async function buildApp(o: AppOptions): Promise<{ app: FastifyInstance; e
     })
     s.post('/posts/:id/reject', async req => { const { reason } = parse(z.object({ reason: z.string().trim().max(200) }), req.body), { post } = await current(q, req.brand.id, P(req)); if (post.status !== 'draft') throw bad('يُرفض المنشور وهو مسودة فقط.'); if (reason) await learnReject(q, post, reason); await q('update posts set step=4, updated_at=now() where brand_id=$1 and id=$2', [req.brand.id, post.id]); await log(req, reason ? `رفض التصميم: ${reason}` : 'رفض التصميم بلا سبب مكتوب', 'post', post.id); return { ok: true } })
     s.post('/posts/:id/export', async (req, res) => {
-      const b = parse(z.object({ ratios: z.array(Ratio).max(4).optional(), format: z.enum(['auto', 'png', 'jpg']).default('auto') }), req.body), out = await engine.produce(req.brand.id, P(req), b)
-      await engine.finalize(req.brand.id, out.post, out.variant); const zip = engine.package(out); return res.header('Content-Type', 'application/zip').header('Content-Disposition', `attachment; filename="${zip.name}"`).send(zip.data)
+      const b = parse(z.object({ ratios: z.array(Ratio).max(4).optional(), format: z.enum(['auto', 'png', 'jpg']).default('auto'), image: z.boolean().default(false) }), req.body), out = await engine.produce(req.brand.id, P(req), b)
+      await engine.finalize(req.brand.id, out.post, out.variant); if (b.image) return res.header('Content-Type', out.files[0].mime).header('Content-Disposition', `attachment; filename="${out.files[0].name}"`).send(out.files[0].data); const zip = engine.package(out); return res.header('Content-Type', 'application/zip').header('Content-Disposition', `attachment; filename="${zip.name}"`).send(zip.data)
     })
 
     /* ----- Publish ----- */
@@ -411,7 +420,7 @@ export async function buildApp(o: AppOptions): Promise<{ app: FastifyInstance; e
       const B = req.brand.id, k = await loadKit(q, B), [accounts, up, fail] = await Promise.all([q('select platform,status,handle,expires_at from platform_accounts where brand_id=$1', [B]), q("select s.id,s.run_at,s.platform,s.error,p.title,p.id post_id,v.preview_url from schedules s join posts p on p.id=s.post_id join variants v on v.id=s.variant_id where s.brand_id=$1 and s.state='scheduled' order by run_at limit 3", [B]), q("select s.state,s.error,p.title,p.id from posts p join lateral (select state,error from schedules where post_id=p.id order by created_at desc limit 1) s on true where p.brand_id=$1 and (s.state='failed' or (s.state in ('scheduled','cancelled') and s.error is not null and p.status<>'published'))", [B])])
       const undoc = k.elements.filter(e => e.state !== 'deprecated' && (!e.function || !e.why)), cu = k.colors.filter(c => c.state === 'approved' && (!c.role || !c.why)), nofile = k.elements.filter(e => e.category === 'logo' && !e.file_url), blocked = k.styles.filter(x => x.origin === 'custom' && x.blocked_reason && !x.archived), att: { text: string; why: string; to: string; action: string }[] = []
       if (!k.version) att.push({ text: 'لا هوية معتمدة بعد', why: 'الاستوديو يحتاج لوجو ولوناً أساسياً وخطاً', to: 'extract', action: 'أضف الهوية' })
-      for (const f of fail) att.push({ text: `${f.state === 'failed' ? 'فشل نشر' : f.state === 'cancelled' ? 'عاد إلى المعاينة' : 'موعد متوقف'}: ${f.title || 'منشور'}`, why: f.error, to: `studio/${f.id}/5`, action: 'افتحه' })
+      for (const f of fail) att.push({ text: `${f.error === DUE ? 'حان وقت النشر' : f.state === 'failed' ? 'فشل نشر' : f.state === 'cancelled' ? 'عاد إلى المعاينة' : 'موعد متوقف'}: ${f.title || 'منشور'}`, why: f.error, to: `studio/${f.id}/5`, action: f.error === DUE ? 'شاركه' : 'افتحه' })
       for (const a of accounts) if (a.status === 'expired' || (a.expires_at && new Date(a.expires_at) < new Date())) att.push({ text: `انتهت صلاحية ${PLATFORMS[a.platform as Platform].name}`, why: 'المواعيد المجدولة تبقى ولا تُلغى', to: 'publish/accounts', action: 'أعد الربط' })
       if (cu.length) att.push({ text: `${cu.length} ألوان بلا دور أو سبب موثّق`, why: cu.map(c => c.name).join('، '), to: 'library?tab=colors', action: 'وثّقها' })
       if (undoc.length) att.push({ text: `${undoc.length} عناصر مكتبة بلا دور موثّق`, why: undoc.slice(0, 3).map(e => e.name).join('، '), to: 'library?undoc=1', action: 'وثّقها' })

@@ -8,3 +8,4 @@ android/*.apk
 android/*.idsig
 android/*.keystore
 release/
+android/cache/

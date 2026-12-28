@@ -30,6 +30,10 @@ describe('account', () => {
   })
 })
 describe('brand isolation', () => {
+  it('gives each brand its own logo for its square', async () => {
+    const l = (await t.api('GET', '/api/brands')).json[0].logo; expect(l).toMatchObject({ dark: false }); expect((await t.api('GET', l.url)).status).toBe(200); expect((await t.api('GET', t.B)).json.logo).toEqual(l)
+    const o = (await t.api('POST', '/api/brands', { name: 'Bare' })).json.id; expect((await t.api('GET', `/api/brands/${o}`)).json.logo).toBeNull(); await t.db.q('delete from brands where id=$1', [o])
+  })
   it('never crosses brands, by id, by file, or by document', async () => {
     const o = (await t.api('POST', '/api/brands', { name: 'Other' })).json.id, O = `/api/brands/${o}`
     const el = (await t.api('GET', `${t.B}/library`)).json.elements[0], p = await t.photo(), po = await t.post()

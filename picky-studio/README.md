@@ -1,6 +1,6 @@
 # Picky Studio
 
-One responsive Arabic (RTL) web app for a brand studio: brand identities, an element library, 26 design styles, a five-step studio, guardrails, scheduling, insights and visible learning. Built from "Picky App UI/UX Spec AR v3".
+One responsive app, in Arabic (RTL) and English, light and dark, for a brand studio: brand identities, an element library, 26 design styles, a four-step studio, guardrails, scheduling, insights and visible learning. Built from "Picky App UI/UX Spec AR v3".
 
 ## Run it
 
@@ -33,7 +33,9 @@ Docker: `docker build -t picky . && docker run -p 8787:8787 -v picky:/data picky
 
 ## Android app and double-click versions
 
-`android/build.sh` builds `android/picky-studio.apk`. The app is a window onto your own server: it finds a computer running Picky Studio on the same Wi-Fi, remembers it, and adds the camera, photo picker and downloads. Keep `android/picky.keystore` (created on first build, not in git): updates must be signed with the same key.
+`android/build.sh` builds `android/picky-studio.apk`. The app holds the whole studio: the same web app and the same server code run inside the phone's WebView (111 or newer), with the database in the browser's storage and files in the app's private folder. Every request is answered inside the app, so it works offline and needs no computer. `phone/` holds the parts that stand in for Node, and `npm run build:phone` builds the web half.
+
+At a post's time the phone shows a reminder; you share the picture into the platform's app with the caption already copied. Nothing is published on its own. Keep `android/picky.keystore` (created on first build, not in git): updates must be signed with the same key.
 
 `desktop/start.mjs` starts the studio for double-click use: it listens on your network, keeps your work in `~/PickyStudio`, opens the browser and prints the address for the phone.
 
@@ -42,9 +44,19 @@ Docker: `docker build -t picky . && docker run -p 8787:8787 -v picky:/data picky
 Without connecting anything: design, export a zip (images, caption, hashtags), post it yourself, then mark it as published.
 To publish from the app, add an access token per platform under النشر ← الحسابات (Instagram, Facebook, LinkedIn, X). Scheduled posts are sent by the server, so it must be running at that time; a post more than an hour late is held for you instead of sent.
 
+## Backup
+
+Settings → Backup saves one zip with every brand, picture and post, and restores it on any device, phone or computer. Restoring replaces the brands that are in the file and leaves the others alone. The account, sessions and platform tokens are never included.
+
+## Languages
+
+Arabic is the source. English is the dictionary in `web/src/tr/en.ts`, applied as text reaches the page (`web/src/tr/`); text without an entry stays Arabic. Text the user wrote is never translated.
+
 ## Layout
 
 - `shared/` composition, rendering and the ten checks. The same code runs in the browser and on the server
 - `server/` Fastify API, database, publishing engine
 - `web/` React app
+- `phone/` what lets the server code run inside the phone app
+- `android/` the Android app around it
 - `tests/` `npm test`. Set `TEST_DATABASE_URL` to run against a real Postgres (**it empties that database**)

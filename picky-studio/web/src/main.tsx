@@ -3,19 +3,20 @@ import { Component, type ReactNode, StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useNavigationType, useLocation } from 'react-router-dom'
 import './index.css'
-import { api, qc } from './lib'
+import { initLook, useLook } from './tr/lang'
+import { api, PHONE_APP, qc, setSend } from './lib'
 import { Btn, Fail, Sk, ToastHost } from './ui'
 import { Shell } from './shell'
 import { Gate } from './screens/account'
-import { Brands, Devices, NewBrand, Settings } from './screens/brands'
+import { Brands, Devices, Landing, NewBrand, Settings } from './screens/brands'
 import { Extract } from './screens/extract'
-import { More, Workspace } from './screens/workspace'
+import { Hub, Workspace } from './screens/workspace'
 import { Library } from './screens/library'
 import { Identity } from './screens/identity'
 import { References } from './screens/references'
 import { Styles, StyleDetail } from './screens/styles'
 import { StyleEditor } from './screens/styleEditor'
-import { NewPost, Posts } from './screens/posts'
+import { NewPost } from './screens/posts'
 import { Studio } from './screens/studio'
 import { Accounts, Publish } from './screens/publish'
 import { Insights } from './screens/insights'
@@ -35,15 +36,29 @@ function Root() {
   if (!s.data.user) return <Gate setup={s.data.setup} />
   return <Shell user={s.data.user}><Catch key={loc.pathname.split('/').slice(0, 4).join('/')}><Outlet /></Catch></Shell>
 }
+const Splash = ({ bad }: { bad?: boolean }) => <main className="min-h-dvh grid place-items-center p-6 text-center"><div className="flex flex-col items-center gap-6"><img src="/logo.png" alt="بيكي ستوديو" className={`logo h-32 object-contain ${bad ? '' : 'sting'}`} />{bad ? <><p className="max-w-[36ch]">لم يفتح الاستوديو. عملك محفوظ على التلفون. أغلق التطبيق وافتحه من جديد، وتأكد أن مساحة التلفون غير ممتلئة.</p><Btn v={1} onClick={() => location.reload()}>أعد المحاولة</Btn></> : <><span className="loading" aria-hidden /><p className="dim" role="status">نجهّز الاستوديو…</p></>}</div></main>
 const router = createBrowserRouter([{ element: <Root />, children: [
-  { path: '/', element: <Brands /> }, { path: '/new', element: <NewBrand /> }, { path: '/devices', element: <Devices /> }, { path: '/settings', element: <Settings /> },
+  { path: '/', element: <Landing /> }, { path: '/brands', element: <Brands /> }, { path: '/new', element: <NewBrand /> }, { path: '/devices', element: <Devices /> }, { path: '/settings', element: <Settings /> },
   { path: '/b/:b', children: [
-    { index: true, element: <Workspace /> }, { path: 'extract', element: <Extract /> }, { path: 'more', element: <More /> },
+    { index: true, element: <Workspace /> }, { path: 'extract', element: <Extract /> }, { path: 'brand', element: <Hub /> },
     { path: 'library', element: <Library /> }, { path: 'library/:id', element: <Library /> }, { path: 'identity', element: <Identity /> }, { path: 'references', element: <References /> },
     { path: 'styles', element: <Styles /> }, { path: 'styles/new', element: <StyleEditor /> }, { path: 'styles/:id', element: <StyleDetail /> }, { path: 'styles/:id/edit', element: <StyleEditor /> },
-    { path: 'studio', element: <Posts /> }, { path: 'studio/new', element: <NewPost /> }, { path: 'studio/:post', element: <Studio /> }, { path: 'studio/:post/:step', element: <Studio /> },
+    { path: 'studio', element: <Navigate to=".." relative="path" replace /> }, { path: 'studio/new', element: <NewPost /> }, { path: 'studio/:post', element: <Studio /> }, { path: 'studio/:post/:step', element: <Studio /> },
     { path: 'publish', element: <Publish /> }, { path: 'publish/accounts', element: <Accounts /> }, { path: 'insights', element: <Insights /> }, { path: 'preferences', element: <Preferences /> },
   ] }, { path: '*', element: <Navigate to="/" replace /> },
 ] }])
-createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={qc}><ToastHost><RouterProvider router={router} /></ToastHost></QueryClientProvider></StrictMode>)
-if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then(r => r.addEventListener('updatefound', () => { if (navigator.serviceWorker.controller) dispatchEvent(new Event('picky:update')) })).catch(() => {}))
+const root = createRoot(document.getElementById('root')!)
+/** A new language redraws everything; the page and the work on it stay where they are. */
+const App = () => { const l = useLook().slice(0, 2); return <QueryClientProvider client={qc}><ToastHost key={l}><RouterProvider router={router} /></ToastHost></QueryClientProvider> }
+const show = () => root.render(<StrictMode><App /></StrictMode>)
+await initLook()
+if (import.meta.env.VITE_PHONE) {
+  // The back button closes an open sheet first, then goes back a screen.
+  ;(window as any).pickyGo = (to: string) => void router.navigate(to)
+  ;(window as any).pickyBack = () => { const d = [...document.querySelectorAll('dialog[open]')].pop(); if (d) d.dispatchEvent(new Event('cancel', { cancelable: true })); return !!d }
+  root.render(<Splash />)
+  import('../../phone/local').then(m => m.start()).then(p => { setSend(p.fetch); show() }).catch(e => { console.error('boot', e); root.render(<Splash bad />) })
+} else {
+  show()
+  if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then(r => r.addEventListener('updatefound', () => { if (navigator.serviceWorker.controller) dispatchEvent(new Event('picky:update')) })).catch(() => {}))
+}

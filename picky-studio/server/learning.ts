@@ -19,7 +19,7 @@ export async function learn(q: Q, post: any, doc: CanvasDoc, styleName: string, 
     await signal(q, b, id, { kind: 'words', value: r.join('-'), text: r[1] === 99 ? 'يفضّل عناوين أطول من 9 كلمات' : `يفضّل عناوين من ${r[0]} إلى ${r[1]} كلمات`, applies: 'اقتراح النص' })
     const y = head!.y / RATIOS[doc.ratio].h, z = y < 0.38 ? 'أعلى' : y < 0.62 ? 'وسط' : 'أسفل'
     await signal(q, b, id, { kind: 'position', context: doc.ratio, value: z, text: `يضع النص ${z} الإطار في ${doc.ratio}`, applies: 'ترتيب التكوينات' })
-    if (suggestions(post.goal, post.title, post.tone)[0].headline === head!.text.trim()) await signal(q, b, id, { kind: 'accept_text', context: post.goal, value: 'yes', text: `يقبل اقتراح النص كما هو في منشورات «${goal.name}»`, applies: 'اقتراح النص' })
+    if (suggestions(post.goal, post.title, post.tone).some(x => x.headline === head!.text.trim())) await signal(q, b, id, { kind: 'accept_text', context: post.goal, value: 'yes', text: `يقبل اقتراح النص كما هو في منشورات «${goal.name}»`, applies: 'اقتراح النص' })
   }
   await signal(q, b, id, { kind: 'style', context: post.goal, value: doc.style_id, text: `منشورات «${goal.name}» تخرج بنمط ${styleName}`, applies: 'ترتيب الأنماط' })
   await signal(q, b, id, { kind: 'template', context: doc.ratio, value: doc.template, text: `في ${doc.ratio} يبدأ بتكوين «${TEMPLATES[doc.template].name}»`, applies: 'ترتيب التكوينات' })

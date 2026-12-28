@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite\"",
     "build": "vite build && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
+    "build:phone": "vite build -c phone/vite.config.ts",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
@@ -29,12 +30,14 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@noble/hashes": "^2.5.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "buffer": "^6.0.3",
     "concurrently": "^10.1.0",
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5",

@@ -12,7 +12,7 @@ const scrypt = promisify(_s) as (p: string, s: string, n: number) => Promise<Buf
 export async function hashPw(p: string) { const s = randomBytes(16).toString('hex'); return `${s}:${(await scrypt(p, s, 64)).toString('hex')}` }
 export async function checkPw(p: string, h: string) { const [s, k] = h.split(':'); return timingSafeEqual(Buffer.from(k, 'hex'), await scrypt(p, s, 64)) }
 export const sha = (s: string | Buffer) => createHash('sha256').update(s).digest('hex')
-export const token = (n = 32) => randomBytes(n).toString('base64url')
+export const token = (n = 32) => randomBytes(n).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
 export function loadSecret(dir: string) {
   if (process.env.PICKY_SECRET) return createHash('sha256').update(process.env.PICKY_SECRET).digest()

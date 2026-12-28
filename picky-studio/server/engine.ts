@@ -18,12 +18,13 @@ export async function current(q: Q, brand: string, id: string) {
   const [variant] = await q('select * from variants where brand_id=$1 and post_id=$2 and is_current', [brand, id])
   return { post, variant }
 }
+export const DUE = 'حان الموعد. شاركه بضغطة.'
 export interface Rendered { name: string; mime: string; data: Buffer; checks: CheckResult[]; ratio: Ratio }
 
 export class Engine {
   /** One-time public links, only so Instagram can fetch the image it was asked to publish. */
   public links = new Map<string, { data: Buffer; until: number }>()
-  constructor(private db: Db, private files: Files, private key: Buffer, private fetcher: Fetch = fetch, private publicUrl = process.env.PUBLIC_URL ?? '') {}
+  constructor(private db: Db, private files: Files, private key: Buffer, private fetcher: Fetch = fetch, private publicUrl = process.env.PUBLIC_URL ?? '', private local = false) {}
 
   async kitFor(brand: string, post: any, variant: any) { const k = await loadKit(this.db.q, brand, post.status === 'draft' ? null : variant?.identity_version_id); this.files.registerFonts(brand, k.fonts); return k }
   async check(brand: string, id: string) {
@@ -95,6 +96,8 @@ export class Engine {
     } catch (e: any) { console.error('publish', id, e); await set('failed', 'خطأ داخلي أثناء النشر. لم يُؤكَّد الإرسال؛ راجع المنصة قبل إعادة المحاولة.') }
   }
   async tick() {
+    // On a phone nothing is sent behind the user's back: the due post waits for one tap on share.
+    if (this.local) return void (await this.db.q("update schedules set error=$1 where state='scheduled' and run_at <= now() and error is distinct from $1", [DUE]))
     const now = Date.now(); for (const [k, v] of this.links) if (v.until < now) this.links.delete(k)
     const due = await this.db.q("select s.id, s.run_at from schedules s join brands b on b.id=s.brand_id and b.archived_at is null where s.state='scheduled' and s.run_at <= now() order by s.run_at limit 20")
     for (const d of due) {

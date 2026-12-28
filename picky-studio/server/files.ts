@@ -24,7 +24,7 @@ export function sniff(b: Buffer): string | null {
   if (/^\s*(<\?xml[^>]*>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>|\s)*<svg[\s>]/i.test(b.subarray(0, 4096).toString('utf8'))) return 'svg'
   return null
 }
-const SVG_BAD = /<script|<foreignObject|<iframe|<!ENTITY|\son\w+\s*=|javascript:|(?:href|src)\s*=\s*["']?\s*(?!#|data:image\/)[^\s"'>]|url\(\s*["']?\s*(?!#)[^)]/i
+export const SVG_BAD = /<script|<foreignObject|<iframe|<!ENTITY|\son\w+\s*=|javascript:|(?:href|src)\s*=\s*["']?\s*(?!#|data:image\/)[^\s"'>]|url\(\s*["']?\s*(?!#)[^)]/i
 export function exifOrientation(b: Buffer): number {
   if (b.length < 4 || b.readUInt16BE(0) !== 0xffd8) return 1
   for (let i = 2; i + 4 < b.length;) {
@@ -77,7 +77,7 @@ export class Files {
     let w = 0, h = 0
     if (kind === 'logo' || kind === 'element') try { const i = await loadImage(buf); w = i.width; h = i.height } catch { await rm(src, { force: true }); throw bad('الملف تالف ولا يمكن رسمه.') }
     const n = `${uid}.${ext}`
-    if (kind === 'font') { if (!GlobalFonts.registerFromPath(src, `check-${uid}`)) { await rm(src, { force: true }); throw bad('ملف الخط تالف.') } }
+    if (kind === 'font') { if (!(await GlobalFonts.registerFromPath(src, `check-${uid}`))) { await rm(src, { force: true }); throw bad('ملف الخط تالف.') } }
     await rename(src, this.path(brand, n)).catch(async () => { await copyFile(src, this.path(brand, n)); await rm(src) })
     return { url: this.url(brand, n), w, h, bytes: buf.length }
   }
@@ -85,7 +85,10 @@ export class Files {
   registerFonts(brand: string, fonts: BrandFont[]) {
     for (const f of fonts) if (f.file_url?.startsWith('/api/') && !this.seen.has(f.id)) { GlobalFonts.registerFromPath(this.fromUrl(brand, f.file_url), `pf-${f.id}`); this.seen.add(f.id) }
   }
+  /** In the phone app fonts load asynchronously; drawing waits for them here. On Node they are ready at once. */
+  fontsReady: () => Promise<unknown> = async () => {}
   async env(brand: string, docs: CanvasDoc[]): Promise<Env> {
+    await this.fontsReady()
     const urls = new Set(docs.flatMap(d => [d.photo?.url, d.logo?.src, ...d.elements.map(e => e.src)]).filter((x): x is string => !!x)), map = new Map<string, any>()
     for (const u of urls) { let p = this.fromUrl(brand, u); const f = p.replace(/\.jpg$/, '.full.jpg'); if (await stat(f).catch(() => null)) p = f; try { map.set(u, await loadImage(await readFile(p))) } catch { throw bad('ملف مستخدم في التصميم مفقود من التخزين.') } }
     return { canvas: (w, h) => createCanvas(w, h), image: u => map.get(u), path: d => new Path2D(d) }

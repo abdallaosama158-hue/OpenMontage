@@ -1,5 +1,7 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { lang } from './tr/lang'
+import { b64, type Bridge, CHUNK } from '../../phone/bridge'
 import { dist, toHex, lum } from '../../shared/color'
 import { BUILTIN_FONTS, LIMITS } from '../../shared/constants'
 import type { Env } from '../../shared/render'
@@ -9,7 +11,7 @@ export class ApiError extends Error { constructor(public status: number, message
 export async function api<T = any>(method: string, url: string, body?: unknown, o: { raw?: boolean; signal?: AbortSignal; keepalive?: boolean } = {}): Promise<T> {
   let r: Response
   const bin = body instanceof Blob
-  try { r = await fetch('/api' + url, { method, signal: o.signal, keepalive: o.keepalive, credentials: 'same-origin', headers: { 'X-Picky': '1', ...(body !== undefined ? { 'Content-Type': bin ? 'application/octet-stream' : 'application/json' } : {}) }, body: body === undefined ? undefined : bin ? body : JSON.stringify(body) }) } catch (e: any) { if (e.name === 'AbortError') throw e; throw new ApiError(0, 'لا اتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.') }
+  try { r = await send('/api' + url, { method, signal: o.signal, keepalive: o.keepalive, credentials: 'same-origin', headers: { 'X-Picky': '1', ...(body !== undefined ? { 'Content-Type': bin ? (body.type === 'application/zip' ? body.type : 'application/octet-stream') : 'application/json' } : {}) }, body: body === undefined ? undefined : bin ? body : JSON.stringify(body) }) } catch (e: any) { if (e.name === 'AbortError') throw e; throw new ApiError(0, 'لا اتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.') }
   if (o.raw && r.ok) return r as T
   const j = await r.json().catch(() => null)
   if (!r.ok) { if (r.status === 401 && !['/login', '/recover', '/setup'].includes(url)) dispatchEvent(new Event('picky:out')); throw new ApiError(r.status, j?.error ?? 'تعذّر إكمال الطلب. أعد المحاولة.', j ?? {}) }
@@ -28,6 +30,7 @@ export const useMedia = (q: string) => useSyncExternalStore(f => { const m = mat
 export const usePhone = () => useMedia('(max-width: 767px)')
 export const mod = (e: KeyboardEvent | React.KeyboardEvent) => e.metaKey || e.ctrlKey
 export function ago(d: string | Date | null) {
+  if (d && lang() === 'en') { const s = (Date.now() - new Date(d).getTime()) / 1000, [v, u] = s < 60 ? [0, ''] : s < 3600 ? [Math.floor(s / 60), 'minute'] : s < 86400 ? [Math.floor(s / 3600), 'hour'] : [Math.floor(s / 86400), 'day']; return v ? `${v} ${u}${v > 1 ? 's' : ''} ago` : 'just now' }
   if (!d) return '—'; const s = (Date.now() - new Date(d).getTime()) / 1000, n = (v: number, one: string, two: string, few: string, many: string) => (v === 1 ? `منذ ${one}` : v === 2 ? `منذ ${two}` : `منذ ${v} ${v <= 10 ? few : many}`)
   if (s < 60) return 'الآن'; if (s < 3600) return n(Math.floor(s / 60), 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة'); if (s < 86400) return n(Math.floor(s / 3600), 'ساعة', 'ساعتين', 'ساعات', 'ساعة'); return n(Math.floor(s / 86400), 'يوم', 'يومين', 'أيام', 'يوماً')
 }
@@ -36,6 +39,8 @@ export const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأ
 export const when = (local: string) => `${+local.slice(8, 10)} ${MONTHS[+local.slice(5, 7) - 1]}، ${local.slice(11, 16)}`
 export const count = (n: number, one: string, two: string, few: string, many: string) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`)
 /** Current wall-clock time in a time zone, as YYYY-MM-DDTHH:mm. */
+/** A moment, as the clock shows it in the brand's own zone. */
+export const inZone = (iso: string, tz: string) => nowIn(tz, (Date.parse(iso) - Date.now()) / 60000)
 export const nowIn = (tz: string, plusMin = 0) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(Date.now() + plusMin * 60000).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` }
 
 /* ---------- Resumable upload ---------- */
@@ -112,13 +117,31 @@ export function readLook(img: HTMLImageElement) {
   return { median: s[2048], range: s[3890] - s[205], sat: sat / 4096, edge, third, empty: Math.max(a.space.top, a.space.bottom, a.space.left, a.space.right), analysis: a }
 }
 
-/** The Android app adds this bridge; in a browser it is absent. */
-export const phoneApp = (window as any).PickyAndroid as { save(name: string, type: string, base64: string): boolean; server(): void } | undefined
-export async function saveFile(blob: Blob, name: string) {
-  if (phoneApp) {
-    const url = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result as string); f.onerror = () => no(f.error); f.readAsDataURL(blob) })
-    if (!phoneApp.save(name, blob.type || 'application/zip', url.slice(url.indexOf(',') + 1))) throw new Error('لم نستطع حفظ الملف على التلفون. تحقق من المساحة المتاحة.')
-    return
+/* ---------- Phone app ---------- */
+/** True inside the Android app, where the studio itself runs on the phone. */
+export const PHONE_APP: boolean = !!import.meta.env.VITE_PHONE
+let send: (url: string, init?: RequestInit) => Promise<Response> = (u, i) => fetch(u, i)
+export const setSend = (f: typeof send) => { send = f }
+const native = PHONE_APP ? ((globalThis as any).PickyAndroid as Bridge) : null
+export const canNotify = () => !native || native.canNotify()
+export const askNotify = () => native?.askNotify()
+/** Saves to Downloads on the phone and through the browser elsewhere, piece by piece, so size does not matter. */
+export async function saveFile(blob: Blob | Response, name: string) {
+  if (native) {
+    const no = () => new Error('لم نستطع حفظ الملف على التلفون. تحقق من المساحة المتاحة.'); if (!native.saveBegin(name, blob instanceof Blob ? blob.type : blob.headers.get('content-type') ?? 'application/zip')) throw no()
+    try { const r = (blob instanceof Blob ? blob.stream() : blob.body!).getReader(); for (;;) { const { done, value } = await r.read(); if (done) break; for (let i = 0; i < value.length; i += CHUNK) if (!native.saveChunk(b64(value.subarray(i, i + CHUNK)))) throw no() } } catch (e) { native.saveEnd(false); throw e }
+    if (!native.saveEnd(true)) throw no(); return
   }
-  const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 10_000)
+  const u = URL.createObjectURL(blob instanceof Blob ? blob : await blob.blob()), l = document.createElement('a'); l.href = u; l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 10_000)
+}
+/** Phone app only: puts a file of any size into the share menu (Drive, WhatsApp, mail). */
+export async function sendFile(r: Response, name: string): Promise<boolean> {
+  const p = `share/${name}`, rd = r.body!.getReader(); let at = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; for (let i = 0; i < value.length; i += CHUNK) { const c = value.subarray(i, i + CHUNK); if (!native!.fsWrite(p, b64(c), at)) throw new Error('لا مساحة كافية على التلفون.'); at += c.length } }
+  return native!.share(p, 'application/zip', '', '')
+}
+/** Hands the finished picture to the platform's own app, with the caption on the clipboard. False: this browser cannot share files. */
+export async function shareFile(blob: Blob, name: string, text: string, platform: string): Promise<boolean> {
+  if (native) { const u = new Uint8Array(await blob.arrayBuffer()), p = `share/${name}`; for (let i = 0; i < u.length; i += CHUNK) if (!native.fsWrite(p, b64(u.subarray(i, i + CHUNK)), i)) throw new Error('لا مساحة كافية على التلفون.'); return native.share(p, blob.type, text, platform) }
+  await navigator.clipboard?.writeText(text).catch(() => {}); const f = new File([blob], name, { type: blob.type }); if (!navigator.canShare?.({ files: [f] })) return false
+  try { await navigator.share({ files: [f], text }) } catch (e: any) { if (e.name === 'AbortError') throw e; return false } return true
 }

@@ -9,6 +9,7 @@ import type { CanvasDoc, DocElement, H, TextBlock, V } from '../../../shared/typ
 import type { D, Draft } from '../draft'
 import { env, type Kit, mod, useMedia } from '../lib'
 import { Btn, Chips, DesignCanvas, Field, Icon, IconBtn, LinkBtn, Note, Select, Swatches } from '../ui'
+import { lang } from '../tr/lang'
 import { type Rules, wordsOf } from './studio'
 
 const NAMES = { headline: 'العنوان', sub: 'السطر الثانوي', cta: 'الإجراء' } as const
@@ -72,7 +73,7 @@ function Layers({ doc, kit, sel, setSel, put, only, b }: PP & { only?: boolean }
 const blockAccent = (P: PP, cur: string) => (c: { hex: string; group: string }) => (c.hex === P.ac && c.hex !== cur && P.accent >= 5 ? `التمييز ${P.accent.toFixed(1)}% والسقف 5%. قلّله أولاً.` : null)
 const Num = ({ label, v, min, max, step = 1, on, bad }: { label: string; v: number; min: number; max: number; step?: number; on: (v: number) => void; bad?: string }) => { const [t, setT] = useState<string | null>(null), n = t === null ? v : +t, wrong = t !== null && (n < min || n > max || Number.isNaN(n)); return <Field label={label} error={wrong ? (n < min && bad) || `بين ${min} و${max}.` : null}>{f => <div className="flex gap-3 items-center"><input type="range" aria-label={label} min={min} max={max} step={step} value={v} onChange={e => { setT(null); on(+e.target.value) }} className="flex-1 h-11 lg:h-8 accent-ink" /><input {...f} type="number" className="field !w-20" min={min} max={max} step={step} value={t ?? v} onChange={e => { setT(e.target.value); const x = +e.target.value; if (e.target.value && x >= min && x <= max) on(x) }} onBlur={() => setT(null)} /></div>}</Field> }
 function TextPanel(P: PP & { t: TextBlock }) {
-  const { t, put, doc, d, rules, kit, m } = P, R = RATIOS[doc.ratio], set = (p: Partial<TextBlock>, tag: string) => put(c => { const x = c.texts.find(y => y.id === t.id)!, before = layoutText(ctx(), x).box; Object.assign(x, p); restack(c, ctx(), { id: t.id, before }) }, tag + t.id), sug = suggestions(d.goal, d.title, d.tone, wordsOf(rules)), k = t.role === 'headline' ? 'headline' : t.role, share = m?.measured.textPct ?? 0
+  const { t, put, doc, d, rules, kit, m } = P, R = RATIOS[doc.ratio], set = (p: Partial<TextBlock>, tag: string) => put(c => { const x = c.texts.find(y => y.id === t.id)!, before = layoutText(ctx(), x).box; Object.assign(x, p); restack(c, ctx(), { id: t.id, before }) }, tag + t.id), sug = suggestions(d.goal, d.title || (lang() === 'en' ? 'Our latest' : ''), d.tone, wordsOf(rules)), k = t.role === 'headline' ? 'headline' : t.role, share = m?.measured.textPct ?? 0
   return <><h2 className="hidden lg:block">{NAMES[t.role]}</h2><Field label="النص">{f => <textarea {...f} id="ed-text" rows={t.role === 'headline' ? 2 : 3} value={t.text} maxLength={1200} placeholder={t.role === 'headline' ? 'اكتب العنوان' : 'اكتب هنا'} onChange={e => set({ text: e.target.value }, 'type')} />}</Field>
     <div className="flex flex-col gap-2"><span className="dim">اقتراحات، صيغ بسيطة لا كتابة آلية</span><Chips label="اقتراحات" value={t.text} on={v => set({ text: v }, '')} items={[...new Set(sug.map(x => x[k as 'sub']).filter(Boolean))].map(x => [x, x.split('\n')[0]])} /></div>
     <Num label="الحجم" v={t.size} min={24} max={t.role === 'headline' ? 260 : 80} on={v => set({ size: v }, 'size')} bad="الحد الأدنى 24px. استخدم 24." />
