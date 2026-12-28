@@ -31,6 +31,12 @@ To use it on a phone, host it on an `https` address. Installing it to the home s
 
 Docker: `docker build -t picky . && docker run -p 8787:8787 -v picky:/data picky`
 
+## Android app and double-click versions
+
+`android/build.sh` builds `android/picky-studio.apk`. The app is a window onto your own server: it finds a computer running Picky Studio on the same Wi-Fi, remembers it, and adds the camera, photo picker and downloads. Keep `android/picky.keystore` (created on first build, not in git): updates must be signed with the same key.
+
+`desktop/start.mjs` starts the studio for double-click use: it listens on your network, keeps your work in `~/PickyStudio`, opens the browser and prints the address for the phone.
+
 ## Publishing
 
 Without connecting anything: design, export a zip (images, caption, hashtags), post it yourself, then mark it as published.

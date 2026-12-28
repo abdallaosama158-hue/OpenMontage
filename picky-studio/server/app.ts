@@ -68,7 +68,7 @@ export async function buildApp(o: AppOptions): Promise<{ app: FastifyInstance; e
     q("update sessions set last_seen=now() where id=$1 and last_seen < now() - interval '20 seconds'", [s.id]).catch(() => {})
   })
   const pw = z.string().min(10, 'كلمة المرور 10 أحرف على الأقل.').max(200)
-  app.get('/api/health', async () => ({ ok: (await q('select 1 ok')).length === 1 }))
+  app.get('/api/health', async () => ({ ok: (await q('select 1 ok')).length === 1, app: 'picky' }))
   app.get('/api/state', async req => {
     const [u] = await q('select count(*)::int n from users'); const t = req.cookies[COOKIE]
     const [s] = t ? await q('select u.name from sessions s join users u on u.id=s.user_id where token_hash=$1 and revoked_at is null', [sha(t)]) : []

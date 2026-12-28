@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ago, api, count, qc } from '../lib'
+import { ago, api, count, qc, phoneApp } from '../lib'
 import { Btn, Empty, Fail, Icon, IconBtn, LinkBtn, Page, Sheet, Sk, Text, useAct, useSay } from '../ui'
 export const elementsN = (n: number) => (n ? count(n, 'عنصر واحد', 'عنصران', 'عناصر', 'عنصراً') : 'لا عناصر')
 export const colorsN = (n: number) => (n ? count(n, 'لون واحد', 'لونان', 'ألوان', 'لوناً') : 'لا ألوان')
@@ -37,5 +37,5 @@ export function Devices() {
 }
 export function Settings() {
   const a = useAct()
-  return <Page title="الإعدادات"><section className="card flex flex-col gap-2 items-start"><h2>التطبيق على التلفون</h2><p>افتح هذا الرابط في متصفح التلفون، ثم اختر «إضافة إلى الشاشة الرئيسية». يعمل بالحساب نفسه والبيانات نفسها.</p></section><section className="card flex flex-col gap-3 items-start"><h2>الأجهزة والجلسات</h2><LinkBtn to="/devices" icon="device">اعرض الأجهزة</LinkBtn></section><section className="card flex flex-col gap-3 items-start"><h2>الحساب</h2><p className="dim">لتغيير كلمة المرور: اخرج، ثم اختر «نسيت كلمة المرور؟» واستخدم رمز الاستعادة.</p><Fail e={a.error} /><Btn busy={a.busy} onClick={() => a.run(async () => { await api('POST', '/logout'); dispatchEvent(new Event('picky:out')) })}>اخرج من هذا الجهاز</Btn></section></Page>
+  return <Page title="الإعدادات"><section className="card flex flex-col gap-2 items-start"><h2>التطبيق على التلفون</h2>{phoneApp ? <><p>أنت داخل التطبيق الآن، متصل بـ <bdi>{location.host}</bdi>.</p><Btn onClick={() => phoneApp!.server()}>غيّر عنوان الحاسوب</Btn></> : <p>افتح هذا الرابط في متصفح التلفون، ثم اختر «إضافة إلى الشاشة الرئيسية». يعمل بالحساب نفسه والبيانات نفسها.</p>}</section><section className="card flex flex-col gap-3 items-start"><h2>الأجهزة والجلسات</h2><LinkBtn to="/devices" icon="device">اعرض الأجهزة</LinkBtn></section><section className="card flex flex-col gap-3 items-start"><h2>الحساب</h2><p className="dim">لتغيير كلمة المرور: اخرج، ثم اختر «نسيت كلمة المرور؟» واستخدم رمز الاستعادة.</p><Fail e={a.error} /><Btn busy={a.busy} onClick={() => a.run(async () => { await api('POST', '/logout'); dispatchEvent(new Event('picky:out')) })}>اخرج من هذا الجهاز</Btn></section></Page>
 }

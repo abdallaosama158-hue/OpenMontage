@@ -3,3 +3,8 @@ dist/
 data/
 *.log
 .env
+android/out/
+android/*.apk
+android/*.idsig
+android/*.keystore
+release/

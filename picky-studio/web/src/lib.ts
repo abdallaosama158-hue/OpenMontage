@@ -111,3 +111,14 @@ export function readLook(img: HTMLImageElement) {
   const s = [...L].sort((a, b) => a - b), a = analyzePhoto(img, []), third = [0, 1, 2].map(t => { let v = 0; for (let j = 0; j < 64; j++) for (let i = Math.floor(t * 21.3); i < (t + 1) * 21.3; i++) if (i) v += Math.abs(L[j * 64 + i] - L[j * 64 + i - 1]); return v }), edge = third.reduce((p, q) => p + q, 0) / 4096
   return { median: s[2048], range: s[3890] - s[205], sat: sat / 4096, edge, third, empty: Math.max(a.space.top, a.space.bottom, a.space.left, a.space.right), analysis: a }
 }
+
+/** The Android app adds this bridge; in a browser it is absent. */
+export const phoneApp = (window as any).PickyAndroid as { save(name: string, type: string, base64: string): boolean; server(): void } | undefined
+export async function saveFile(blob: Blob, name: string) {
+  if (phoneApp) {
+    const url = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result as string); f.onerror = () => no(f.error); f.readAsDataURL(blob) })
+    if (!phoneApp.save(name, blob.type || 'application/zip', url.slice(url.indexOf(',') + 1))) throw new Error('لم نستطع حفظ الملف على التلفون. تحقق من المساحة المتاحة.')
+    return
+  }
+  const u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 10_000)
+}
