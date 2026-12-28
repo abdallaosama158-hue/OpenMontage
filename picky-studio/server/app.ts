@@ -167,8 +167,11 @@ export async function buildApp(o: AppOptions): Promise<{ app: FastifyInstance; e
     /* ----- Identity: every change is a new version; nothing is overwritten ----- */
     type Color = z.infer<typeof ColorZ>
     const newVersion = async (qq: Q, brand: string, colors: Color[], note: string, source: string | null = null) => {
-      if (new Set(colors.map(c => c.hex)).size !== colors.length) throw bad('لون مكرر في اللوحة.')
-      const live = colors.filter(c => c.state === 'approved'); if (!live.some(c => c.group === 'primary')) throw bad('اعتمد لوناً أساسياً واحداً على الأقل.')
+      // A retired colour that comes back takes its old record with it, instead of blocking the new one as a duplicate.
+      const back = new Map(colors.filter(c => c.state === 'approved').map(c => [c.hex, c])), used = new Set(colors.filter(c => c.state === 'approved').map(c => c.key)), held = new Set<string>()
+      colors = colors.filter(c => { if (c.state === 'approved') return true; const l = back.get(c.hex); if (l && !l.key && c.key && !used.has(c.key)) { l.key = c.key; used.add(c.key) } if (l || held.has(c.hex) || c.key && used.has(c.key)) return false; held.add(c.hex); return true })
+      const live = colors.filter(c => c.state === 'approved'), twice = live.find((c, i) => live.findIndex(x => x.hex === c.hex) !== i); if (twice) throw bad(`اللون ${twice.hex} موجود في اللوحة باسم «${live.find(c => c.hex === twice.hex)!.name}».`)
+      if (!live.some(c => c.group === 'primary')) throw bad('اعتمد لوناً أساسياً واحداً على الأقل.')
       for (const [g, d] of Object.entries(GROUPS)) if (live.filter(c => c.group === g).length > d.max) throw bad(`مجموعة «${d.name}» لا تقبل أكثر من ${d.max}.`)
       const [v] = await qq('insert into identity_versions(brand_id,version,approved_at,source_file,note) values($1,(select coalesce(max(version),0)+1 from identity_versions where brand_id=$1),now(),$2,$3) returning id,version', [brand, source, note])
       for (const [i, c] of colors.entries()) { const notes = live.filter(x => x.hex !== c.hex).map(x => `${x.name} ${contrast(c.hex, x.hex).toFixed(1)}`).join(' · '); await qq('insert into palette_colors(brand_id,identity_version_id,key,position,name,hex,"group",role,meaning,why,share_pct,allowed_in,forbidden_in,contrast_notes,state) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15)', [brand, v.id, c.key ?? randomUUID(), i, c.name, c.hex, c.group, c.role, c.meaning, c.why, c.share_pct, J(c.allowed_in), J(c.forbidden_in), notes, c.state]) }
@@ -189,7 +192,7 @@ export async function buildApp(o: AppOptions): Promise<{ app: FastifyInstance; e
       return { version: k.version, colors: k.colors, fonts: k.fonts, logos: k.elements.filter(e => e.category === 'logo'), versions, old_fonts: inactive.map(fontOut) }
     })
     s.post('/identity/approve', async req => {
-      const b = parse(z.object({ colors: z.array(ColorZ).min(1, 'اعتمد لوناً أساسياً واحداً على الأقل.').max(16), fonts: z.array(FontZ).max(4), logos: z.array(LogoZ).max(8), tone: z.string().max(200).optional(), source_file: z.string().max(300).nullable().default(null), note: z.string().max(200).default('') }), req.body), B = req.brand.id
+      const b = parse(z.object({ colors: z.array(ColorZ).min(1, 'اعتمد لوناً أساسياً واحداً على الأقل.').max(40), fonts: z.array(FontZ).max(4), logos: z.array(LogoZ).max(8), tone: z.string().max(200).optional(), source_file: z.string().max(300).nullable().default(null), note: z.string().max(200).default('') }), req.body), B = req.brand.id
       const cur = await loadKit(q, B); if (!b.fonts.some(f => f.role === 'heading') && !cur.fonts.some(f => f.role === 'heading')) throw bad('اعتمد خط عنوان واحداً على الأقل.')
       for (const l of b.logos) await own(B, l.file_url); if (b.source_file) await own(B, b.source_file)
       const asp = await Promise.all(b.logos.map(l => aspectOf(B, l.file_url)))
@@ -204,7 +207,7 @@ export async function buildApp(o: AppOptions): Promise<{ app: FastifyInstance; e
       })
     })
     s.put('/identity/colors', async req => {
-      const colors = parse(z.object({ colors: z.array(ColorZ).min(1).max(24), note: z.string().max(200).default('') }), req.body), before = (await identity(q, req.brand.id)).colors
+      const colors = parse(z.object({ colors: z.array(ColorZ).min(1).max(300), note: z.string().max(200).default('') }), req.body), before = (await identity(q, req.brand.id)).colors
       return db.tx(async qq => { const v = await newVersion(qq, req.brand.id, colors.colors, colors.note || 'تعديل اللوحة'); await log(req, `عدّل اللوحة، الإصدار ${v.version}`, 'palette', v.id, before.map(c => `${c.name} ${c.hex}`), colors.colors.map(c => `${c.name} ${c.hex}`), qq); return v })
     })
     s.post('/identity/fonts', async req => { const f = parse(FontZ, req.body); return db.tx(async qq => { const r = await addFont(qq, req.brand.id, f); const cur = (await identity(qq, req.brand.id)).colors; if (cur.length) await newVersion(qq, req.brand.id, cur.map(c => ({ ...parse(ColorZ, c), key: c.key })), `خط جديد: ${f.family}`); await log(req, `اعتمد خط ${f.family}`, 'font', r.id, null, f, qq); return fontOut(r) }) })

@@ -91,3 +91,9 @@
 @keyframes sk { to { opacity: .45 } } @keyframes in { from { opacity: 0; transform: translateY(8px) } } @keyframes up { from { transform: translateY(24px); opacity: 0 } } @keyframes slide { from { transform: translateX(-24px); opacity: 0 } }
 @keyframes glide { from { opacity: 0; transform: translateX(24px) } } @keyframes tap { 0%, 100% { transform: scale(1) } 50% { transform: scale(.96) } }
 .sting { animation: glide 350ms var(--ease-picky), tap 200ms var(--ease-picky) 400ms }
+
+input.hue { appearance: none; width: 100%; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer }
+input.hue::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: var(--track); border: 1px solid var(--color-stone) }
+input.hue::-moz-range-track { height: 16px; border-radius: 8px; background: var(--track); border: 1px solid var(--color-stone) }
+input.hue::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -7px; border-radius: 50%; background: #fff; border: 3px solid #141413 }
+input.hue::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid #141413 }

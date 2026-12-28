@@ -43,6 +43,8 @@ export const GROUPS: Record<ColorGroup, { name: string; role: string; rule: stri
   warm: { name: 'دافئ', role: 'لمسة طبيعية أو مادية', rule: 'اختياري، ويُحذف إن لم يكن في الدليل.', cap: 3, max: 1 },
   accent: { name: 'تمييز', role: 'ما يجب أن يُرى أولاً: الإجراء، التركيز، الحالة النشطة', rule: 'حد أقصى 5% من أي تصميم، ونقطة واحدة في الشاشة.', cap: 5, max: 1 },
 }
+/** The group a new colour can go in: the first one that still has room. */
+export const freeGroup = (colors: { group: ColorGroup; state?: string }[]): ColorGroup | null => (['primary', 'surface', 'secondary', 'shade', 'warm', 'accent', 'border', 'surface', 'primary'] as const).find((g, i) => { const n = colors.filter(c => c.group === g && (c.state ?? 'approved') === 'approved').length; return i < 2 ? n === 0 : n < GROUPS[g].max }) ?? null
 export const IMPORTANCE = ['', 'ممنوع الآن', 'أرشيفي', 'موسمي', 'مساند', 'أساسي']
 export const STATES: Record<ScheduleState, string> = { draft: 'مسودة', scheduled: 'مجدول', publishing: 'قيد النشر', published: 'نُشر', failed: 'فشل', cancelled: 'ملغى' }
 export const PLACES = ['أغلفة', 'منشور', 'ستوري', 'تغليف', 'توقيع بريد', 'أيقونة التطبيق', 'فافيكون', 'طباعة', 'موقع']

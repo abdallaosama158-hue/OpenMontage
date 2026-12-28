@@ -1,7 +1,7 @@
 import { createContext, type ButtonHTMLAttributes, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RATIOS } from '../../shared/constants'
-import { contrast } from '../../shared/color'
+import { contrast, fromHsl, HEX, hsl, readHex } from '../../shared/color'
 import { tr } from './tr/lang'
 import { render } from '../../shared/render'
 import type { CanvasDoc, PaletteColor } from '../../shared/types'
@@ -27,6 +27,15 @@ export function Field({ label, hint, error, children, opt }: { label: string; hi
   const id = useId(); return <div className="flex flex-col gap-1"><label htmlFor={id} className="font-medium text-[14px]">{label}{opt && <span className="dim"> (اختياري)</span>}</label>{children({ id, className: 'field', 'aria-invalid': !!error || undefined, 'aria-describedby': error || hint ? id + 'h' : undefined })}{(error || hint) && <span id={id + 'h'} className={error ? 'text-[13px] font-medium' : 'dim'} role={error ? 'alert' : undefined}>{error || hint}</span>}</div>
 }
 export const Text = ({ label, value, on, hint, error, opt, area, ...p }: { label: string; value: string; on: (v: string) => void; hint?: ReactNode; error?: string | null; opt?: boolean; area?: number } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'>) => <Field label={label} hint={hint} error={error} opt={opt}>{f => (area ? <textarea {...f} rows={area} value={value} placeholder={p.placeholder} maxLength={p.maxLength} onChange={e => on(e.target.value)} /> : <input {...p} {...f} value={value} onChange={e => on(e.target.value)} />)}</Field>
+/** A colour by code or by hand. The three sliders are the app's own, because phones' built-in browsers may have no colour picker. */
+export function ColorField({ value, on, name = '' }: { value: string; on: (v: string) => void; name?: string }) {
+  const [raw, setRaw] = useState(value), good = HEX.test(value), [w, setW] = useState<[number, number, number]>(good ? hsl(value) : [210, 60, 45]), [show, setShow] = useState(false)
+  useEffect(() => { if (HEX.test(value) && readHex(raw) !== value) { setRaw(value); setW(hsl(value)) } }, [value])
+  const type = (v: string) => { setRaw(v); const h = readHex(v); if (h) setW(hsl(h)); on(h ?? '') }, slide = (i: number, v: number) => { const n = [...w] as typeof w; n[i] = v; setW(n); const h = fromHsl(...n); setRaw(h); on(h) }
+  const track = [`linear-gradient(to right,${[0, 60, 120, 180, 240, 300, 360].map(h => fromHsl(h % 360, 90, 50)).join(',')})`, `linear-gradient(to right,${fromHsl(w[0], 0, w[2])},${fromHsl(w[0], 100, w[2])})`, `linear-gradient(to right,#000,${fromHsl(w[0], w[1], 50)},#FFF)`]
+  return <div className="flex flex-col gap-2"><div className="flex items-end gap-2"><div className="flex-1 min-w-0"><Text label="الكود" dir="ltr" value={raw} on={type} placeholder="#0A7E8C" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={32} error={!good && raw.replace('#', '').length > 5 ? 'كود اللون غير صالح. الصيغة: #RRGGBB' : null} /></div><button type="button" className="size-11 flex-none rounded border border-stone" style={{ background: good ? value : `conic-gradient(${[0, 60, 120, 180, 240, 300, 0].map(h => fromHsl(h, 80, 55)).join(',')})` }} aria-expanded={show} aria-label={tr(`اختر اللون بيدك`) + (name ? `: ${name}` : '')} onClick={() => setShow(!show)} /></div>
+    {show && <div dir="ltr" className="flex flex-col gap-1">{(['درجة اللون', 'التشبع', 'الإضاءة'] as const).map((l, i) => <input key={l} type="range" className="hue" aria-label={tr(l)} min={0} max={i ? 100 : 359} value={w[i]} style={{ '--track': track[i] } as React.CSSProperties} onChange={e => slide(i, +e.target.value)} />)}</div>}</div>
+}
 export const Select = ({ label, value, on, items, hint }: { label: string; value: string; on: (v: string) => void; items: [string, string][]; hint?: string }) => <Field label={label} hint={hint}>{f => <select {...f} value={value} onChange={e => on(e.target.value)}>{items.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>}</Field>
 export const Chips = ({ items, value, on, label }: { items: [string, ReactNode][]; value: string | string[]; on: (v: string) => void; label: string }) => <div role="group" aria-label={label} className="flex flex-wrap gap-2">{items.map(([v, n]) => <button type="button" key={v} className="chip" aria-pressed={Array.isArray(value) ? value.includes(v) : value === v} onClick={() => on(v)}>{n}</button>)}</div>
 export const toggle = (l: string[], v: string) => (l.includes(v) ? l.filter(x => x !== v) : [...l, v])

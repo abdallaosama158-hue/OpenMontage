@@ -1,5 +1,13 @@
 import type { ColorGroup, PaletteColor } from './types'
 export const HEX = /^#[0-9A-F]{6}$/
+/** Understands a colour however it is typed or pasted: 0a7e8c, #0A7E8C, ##0A7E8C, #abc, rgb(10, 126, 140), or with Arabic digits. */
+export function readHex(raw: string): string | null {
+  const t = raw.replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x660)).trim(), c = /^(?:rgba?)?\s*\(?\s*(\d{1,3})\s*[,،\s]\s*(\d{1,3})\s*[,،\s]\s*(\d{1,3})\s*\)?$/i.exec(t)
+  if (c) return [c[1], c[2], c[3]].every(v => +v < 256) ? toHex(+c[1], +c[2], +c[3]) : null
+  const h = t.replace(/[#\s\u200e\u200f\u202a-\u202e]/g, '').toUpperCase(); return /^[0-9A-F]{6}$/.test(h) ? '#' + h : /^[0-9A-F]{3}$/.test(h) ? '#' + [...h].map(x => x + x).join('') : null
+}
+export function hsl(h: string): [number, number, number] { const [r, g, b] = rgb(h).map(v => v / 255), M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m, l = (M + m) / 2; return [Math.round(d ? 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4) : 0), Math.round(d ? 100 * d / (1 - Math.abs(2 * l - 1)) : 0), Math.round(l * 100)] }
+export const fromHsl = (h: number, s: number, l: number) => { const a = (s / 100) * Math.min(l / 100, 1 - l / 100), f = (n: number) => { const k = (n + h / 30) % 12; return 255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) }; return toHex(f(0), f(8), f(4)) }
 export const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) as [number, number, number]
 export const toHex = (r: number, g: number, b: number) => '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase()
 const lin = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }

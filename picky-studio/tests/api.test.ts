@@ -85,6 +85,14 @@ describe('identity versions', () => {
     expect((await t.api('GET', `${t.B}/kit?version=${id.version.id}`)).json.colors.find((c: any) => c.name === 'Raw Kraft').hex).toBe('#C49E76')
     expect((await t.api('PUT', `${t.B}/identity/colors`, { colors: [{ ...cols[0], hex: 'red' }] })).json.error).toContain('#RRGGBB')
   })
+  it('lets a retired colour come back under its old record, and names a duplicate', async () => {
+    const put = (colors: any[]) => t.api('PUT', `${t.B}/identity/colors`, { colors }), all = async () => (await t.api('GET', `${t.B}/identity`)).json.colors as any[], add = { name: 'Teal', hex: '#0A7E8C', group: 'secondary' }
+    expect((await put([...await all(), add])).status).toBe(200); const teal = (await all()).find(c => c.name === 'Teal')
+    expect((await put((await all()).map(c => (c.key === teal.key ? { ...c, state: 'deprecated' } : c)))).status).toBe(200)
+    expect((await put([...await all(), { ...add, name: 'Teal again' }])).status).toBe(200)
+    expect((await all()).filter(c => c.hex === '#0A7E8C').map(c => [c.name, c.state, c.key])).toEqual([['Teal again', 'approved', teal.key]])
+    expect((await put([...await all(), { ...add, name: 'Copy' }])).json.error).toContain('Teal again'); expect((await put((await all()).filter(c => c.key !== teal.key))).status).toBe(200)
+  })
 })
 describe('guardrails on save and export', () => {
   it('refuses off-palette colours, foreign fonts, small logos and logo effects', async () => {
